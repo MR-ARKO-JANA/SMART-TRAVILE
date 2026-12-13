@@ -1,8 +1,10 @@
 import express from 'express';
-import { getTrips, getTripById, createTrip, deleteTrip } from '../controllers/tripController.js';
+import { getTrips, getTripById, createTrip, updateTrip, deleteTrip, generateAiPlan } from '../controllers/tripController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+router.post('/ai-plan', protect, generateAiPlan);
 
 router.route('/')
   .get(protect, getTrips)
@@ -10,6 +12,7 @@ router.route('/')
 
 router.route('/:id')
   .get(protect, getTripById)
+  .put(protect, updateTrip)
   .delete(protect, deleteTrip);
 
 export default router;

@@ -9,7 +9,7 @@ const DEFAULT_DESTINATIONS = [
   { name: 'Ladakh', description: 'High-altitude desert with stunning mountain passes', best_season: 'Summer', estimated_budget: 35000, image_url: 'https://images.unsplash.com/photo-1623547076495-2fc45dfb1e95?w=400&q=80', latitude: 34.1526, longitude: 77.5771 },
 ];
 
-// @desc    Get all destinations (auto-seeds defaults if empty)
+// @desc    Get all destinations from database
 // @route   GET /api/destinations
 // @access  Public
 export const getDestinations = async (req, res) => {
@@ -29,5 +29,55 @@ export const getDestinations = async (req, res) => {
   } catch (error) {
     console.error('Error fetching destinations:', error);
     res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// @desc    Search/discover a real destination via Wikipedia REST API and save to DB
+// @route   GET /api/destinations/search?q=Udaipur
+// @access  Public
+export const searchDestination = async (req, res) => {
+  try {
+    const q = (req.query.q || '').trim();
+    if (!q) {
+      return res.status(400).json({ message: 'Query parameter q is required' });
+    }
+
+    // Check existing DB match first
+    const existing = await pool.query(
+      'SELECT * FROM destinations WHERE LOWER(name) = LOWER($1) LIMIT 1',
+      [q]
+    );
+    if (existing.rows.length > 0) {
+      return res.json(existing.rows[0]);
+    }
+
+    // Fetch real place summary & coordinates from Wikipedia REST API
+    const wikiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q)}`;
+    const wikiRes = await fetch(wikiUrl, {
+      headers: { 'User-Agent': 'SmartTravelInsights/1.0' },
+    });
+
+    if (!wikiRes.ok) {
+      return res.status(404).json({ message: `No destination information found for "${q}"` });
+    }
+
+    const wiki = await wikiRes.json();
+    const name = wiki.title || q;
+    const description = wiki.extract || `Explore ${name}`;
+    const image_url = wiki.thumbnail?.source || 'https://images.unsplash.com/photo-1524492412937-b28074a5d7da?w=400&q=80';
+    const latitude = wiki.coordinates?.lat ?? null;
+    const longitude = wiki.coordinates?.lon ?? null;
+
+    const inserted = await pool.query(
+      `INSERT INTO destinations (name, description, best_season, estimated_budget, image_url, latitude, longitude)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [name, description, 'Year-round', 15000, image_url, latitude, longitude]
+    );
+
+    res.status(201).json(inserted.rows[0]);
+  } catch (error) {
+    console.error('Error searching destination:', error);
+    res.status(500).json({ message: 'Failed to search destination' });
   }
 };

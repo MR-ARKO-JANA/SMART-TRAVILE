@@ -1,33 +1,36 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Car, Train, Plane, Bike, Ship, IndianRupee, Trash2, Eye, Search } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 
 const modeIcons = { car: Car, train: Train, flight: Plane, bike: Bike, ship: Ship };
 
-const sampleIndianTrips = [
-  { id: 1, origin: 'Mumbai', destination: 'Goa', travel_date: '2026-10-15', travel_mode: 'train', travellers: 2, budget: 15000, notes: 'Beach vacation', image: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=400&q=80' },
-  { id: 2, origin: 'Delhi', destination: 'Manali', travel_date: '2026-11-20', travel_mode: 'car', travellers: 4, budget: 25000, notes: 'Snow & mountains', image: 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?w=400&q=80' },
-  { id: 3, origin: 'Bengaluru', destination: 'Ooty', travel_date: '2026-12-10', travel_mode: 'car', travellers: 2, budget: 12000, notes: 'Hill station retreat', image: 'https://images.unsplash.com/photo-1589182373726-e4f658ab50f0?w=400&q=80' },
-  { id: 4, origin: 'Kolkata', destination: 'Darjeeling', travel_date: '2026-09-28', travel_mode: 'train', travellers: 3, budget: 18000, notes: 'Tea gardens visit', image: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=400&q=80' },
-];
-
 const Trips = () => {
-  const [trips, setTrips] = useState(sampleIndianTrips);
-  const [search, setSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const [trips, setTrips] = useState([]);
+  const [search, setSearch] = useState(searchParams.get('search') || '');
   const [filter, setFilter] = useState('all');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setSearch(searchParams.get('search') || '');
+  }, [searchParams]);
 
   useEffect(() => {
     const fetchTrips = async () => {
       try {
         setLoading(true);
+        setError('');
         const { data } = await api.get('/trips');
-        if (data && data.length > 0) {
-          setTrips(data);
-        }
+        setTrips(Array.isArray(data) ? data : []);
       } catch (err) {
-        console.log('Using sample Indian trips fallback');
+        if (err.response?.status === 401) {
+          setError('Please sign in to view your saved trips.');
+        } else {
+          setError(err.response?.data?.message || 'Could not load trips from server.');
+        }
+        setTrips([]);
       } finally {
         setLoading(false);
       }
@@ -36,19 +39,20 @@ const Trips = () => {
   }, []);
 
   const filteredTrips = trips.filter((t) => {
-    const matchSearch = t.destination.toLowerCase().includes(search.toLowerCase()) || t.origin.toLowerCase().includes(search.toLowerCase());
-    const matchFilter = filter === 'all' || t.travel_mode === filter;
+    const matchSearch =
+      (t.destination || '').toLowerCase().includes(search.toLowerCase()) ||
+      (t.origin || '').toLowerCase().includes(search.toLowerCase());
+    const matchFilter = filter === 'all' || (t.travel_mode || '').toLowerCase() === filter;
     return matchSearch && matchFilter;
   });
 
   const deleteTrip = async (id) => {
-    if (confirm('Are you sure you want to delete this trip?')) {
-      try {
-        await api.delete(`/trips/${id}`);
-      } catch (e) {
-        console.log('Local delete');
-      }
-      setTrips(trips.filter((t) => t.id !== id));
+    if (!confirm('Are you sure you want to delete this trip?')) return;
+    try {
+      await api.delete(`/trips/${id}`);
+      setTrips((prev) => prev.filter((t) => t.id !== id));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete trip.');
     }
   };
 
@@ -64,17 +68,32 @@ const Trips = () => {
         </Link>
       </div>
 
+      {error && (
+        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-sm font-semibold flex items-center justify-between">
+          <span>{error}</span>
+          <Link to="/login" className="underline font-bold">Sign In</Link>
+        </div>
+      )}
+
       {/* Filters */}
       <div className="bg-white rounded-2xl p-4 shadow-card mb-6 flex flex-col md:flex-row gap-4 items-center">
         <div className="relative flex-1 w-full">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input type="text" placeholder="Search trips in India..." value={search} onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary transition" />
+          <input
+            type="text"
+            placeholder="Search trips by origin or destination..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary transition"
+          />
         </div>
         <div className="flex gap-2 flex-wrap">
           {['all', 'flight', 'train', 'car', 'bike', 'ship'].map((mode) => (
-            <button key={mode} onClick={() => setFilter(mode)}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold transition capitalize ${filter === mode ? 'bg-primary text-white' : 'bg-gray-100 text-text-muted hover:bg-gray-200'}`}>
+            <button
+              key={mode}
+              onClick={() => setFilter(mode)}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold transition capitalize ${filter === mode ? 'bg-primary text-white' : 'bg-gray-100 text-text-muted hover:bg-gray-200'}`}
+            >
               {mode}
             </button>
           ))}
@@ -82,44 +101,58 @@ const Trips = () => {
       </div>
 
       {/* Trip Cards */}
-      {filteredTrips.length === 0 ? (
+      {loading ? (
+        <div className="bg-white rounded-3xl p-12 shadow-card text-center text-text-muted text-sm">Loading trips...</div>
+      ) : filteredTrips.length === 0 ? (
         <div className="bg-white rounded-3xl p-12 shadow-card text-center">
           <p className="text-text-muted text-lg font-semibold">No trips found</p>
-          <p className="text-text-muted text-sm mt-1">Try adjusting your search or create a new trip.</p>
+          <p className="text-text-muted text-sm mt-1">Create a new trip to see it here.</p>
+          <Link to="/plan" className="mt-4 inline-block px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition">
+            Plan a Trip
+          </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {filteredTrips.map((trip) => {
-            const ModeIcon = modeIcons[trip.travel_mode] || Car;
-            const tripImg = trip.image || 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=400&q=80';
+            const ModeIcon = modeIcons[(trip.travel_mode || '').toLowerCase()] || Car;
+            const formattedDate = trip.travel_date
+              ? new Date(trip.travel_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+              : 'Date TBD';
             return (
-              <div key={trip.id} className="bg-white rounded-3xl shadow-card overflow-hidden flex flex-col md:flex-row group hover:shadow-lg transition-shadow">
-                <div className="w-full md:w-[180px] h-[160px] md:h-auto flex-shrink-0 overflow-hidden">
-                  <img src={tripImg} alt={trip.destination} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                </div>
-                <div className="p-5 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <h3 className="font-bold text-text-main text-lg">{trip.origin} → {trip.destination}</h3>
-                      <span className="flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-primary rounded-lg text-xs font-semibold capitalize">
-                        <ModeIcon className="w-3.5 h-3.5" /> {trip.travel_mode}
+              <div key={trip.id} className="bg-white rounded-3xl shadow-card p-5 flex flex-col justify-between hover:shadow-lg transition-shadow">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-lg font-bold text-text-main">
+                      {trip.origin} → {trip.destination}
+                    </h3>
+                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold capitalize ${trip.status === 'completed' ? 'bg-green-50 text-green-600' : 'bg-blue-50 text-blue-600'}`}>
+                      {trip.status || 'upcoming'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-4 text-xs text-text-muted mb-3 flex-wrap">
+                    <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {formattedDate}</span>
+                    <span className="flex items-center gap-1 capitalize"><ModeIcon className="w-3.5 h-3.5" /> {trip.travel_mode || 'N/A'}</span>
+                    {trip.budget && (
+                      <span className="flex items-center gap-0.5 font-semibold text-text-main">
+                        <IndianRupee className="w-3.5 h-3.5" /> {Number(trip.budget).toLocaleString()}
                       </span>
-                    </div>
-                    <div className="flex flex-wrap gap-4 text-xs text-text-muted font-medium mt-2">
-                      <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {trip.travel_date}</span>
-                      <span className="flex items-center gap-1"><IndianRupee className="w-3.5 h-3.5" /> {trip.budget}</span>
-                      <span className="flex items-center gap-1">👥 {trip.travellers} traveller(s)</span>
-                    </div>
-                    {trip.notes && <p className="text-xs text-text-muted mt-2 italic">"{trip.notes}"</p>}
+                    )}
                   </div>
-                  <div className="flex gap-2 mt-4">
-                    <Link to={`/trips/${trip.id}`} className="flex-1 py-2 bg-primary hover:bg-blue-700 text-white rounded-xl text-xs font-semibold text-center transition flex items-center justify-center gap-1">
-                      <Eye className="w-3.5 h-3.5" /> View Details
-                    </Link>
-                    <button onClick={() => deleteTrip(trip.id)} className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-500 rounded-xl text-xs font-semibold transition flex items-center gap-1">
-                      <Trash2 className="w-3.5 h-3.5" /> Delete
-                    </button>
-                  </div>
+                  {trip.notes && <p className="text-xs text-text-muted line-clamp-2 mb-4">{trip.notes}</p>}
+                </div>
+                <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
+                  <Link
+                    to={`/trips/${trip.id}`}
+                    className="flex-1 py-2 bg-blue-50 hover:bg-blue-100 text-primary rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition"
+                  >
+                    <Eye className="w-3.5 h-3.5" /> View Details
+                  </Link>
+                  <button
+                    onClick={() => deleteTrip(trip.id)}
+                    className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
                 </div>
               </div>
             );

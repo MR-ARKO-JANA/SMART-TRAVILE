@@ -1,77 +1,83 @@
 import React, { useState, useEffect } from 'react';
-import { TrendingUp, Users, MapPin, Plane, Car, Train, BarChart3, PieChart, Activity } from 'lucide-react';
+import { TrendingUp, Users, MapPin, Plane, Car, Train, Bike, Ship, BarChart3, Activity } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import api from '../services/api';
 
-const defaultStats = [
-  { label: 'Total Trips', value: '1,284', change: '+12.5%', icon: Activity, color: 'bg-blue-500' },
-  { label: 'Active Users', value: '342', change: '+8.2%', icon: Users, color: 'bg-green-500' },
-  { label: 'Popular Routes', value: '56', change: '+3.1%', icon: MapPin, color: 'bg-purple-500' },
-  { label: 'Avg. Budget', value: '₹25,450', change: '-2.4%', icon: TrendingUp, color: 'bg-orange-500' },
-];
-
-const popularDestinations = [
-  { name: 'Mumbai', trips: 187, percentage: 85 },
-  { name: 'New Delhi', trips: 165, percentage: 75 },
-  { name: 'Bengaluru', trips: 142, percentage: 65 },
-  { name: 'Goa', trips: 128, percentage: 58 },
-  { name: 'Jaipur', trips: 98, percentage: 45 },
-];
-
-const travelModes = [
-  { mode: 'Flight', percentage: 45, icon: Plane, color: 'bg-blue-500', barColor: 'bg-blue-400' },
-  { mode: 'Car', percentage: 25, icon: Car, color: 'bg-green-500', barColor: 'bg-green-400' },
-  { mode: 'Train', percentage: 20, icon: Train, color: 'bg-purple-500', barColor: 'bg-purple-400' },
-  { mode: 'Other', percentage: 10, icon: Activity, color: 'bg-orange-500', barColor: 'bg-orange-400' },
-];
-
-const monthlyData = [
-  { month: 'Jan', trips: 85 }, { month: 'Feb', trips: 72 }, { month: 'Mar', trips: 110 },
-  { month: 'Apr', trips: 145 }, { month: 'May', trips: 168 }, { month: 'Jun', trips: 195 },
-  { month: 'Jul', trips: 210 }, { month: 'Aug', trips: 198 }, { month: 'Sep', trips: 155 },
-  { month: 'Oct', trips: 130 }, { month: 'Nov', trips: 95 }, { month: 'Dec', trips: 120 },
-];
-
-const maxTrips = Math.max(...monthlyData.map((d) => d.trips));
+const modeIcons = { flight: Plane, car: Car, train: Train, bike: Bike, ship: Ship };
+const modeColors = ['bg-blue-500', 'bg-green-500', 'bg-purple-500', 'bg-orange-500', 'bg-pink-500'];
 
 const Insights = () => {
-  const [stats, setStats] = useState(defaultStats);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    api.get('/insights')
-      .then(({ data }) => {
-        if (data && data.totalTrips > 0) {
-          const avg = Math.round(data.totalBudget / data.totalTrips);
-          setStats([
-            { label: 'Your Total Trips', value: String(data.totalTrips), change: 'Live', icon: Activity, color: 'bg-blue-500' },
-            { label: 'Bucket List', value: String(data.bucketListCount), change: 'Live', icon: Users, color: 'bg-green-500' },
-            { label: 'Destinations', value: String(data.uniqueDestinations), change: 'Live', icon: MapPin, color: 'bg-purple-500' },
-            { label: 'Avg. Budget', value: `₹${avg.toLocaleString()}`, change: 'Live', icon: TrendingUp, color: 'bg-orange-500' },
-          ]);
-        }
-      })
-      .catch(() => {});
+    const fetchInsights = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const res = await api.get('/insights');
+        setData(res.data);
+      } catch (err) {
+        setError(
+          err.response?.status === 401
+            ? 'Please sign in to view live travel insights.'
+            : err.response?.data?.message || 'Failed to load insights.'
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchInsights();
   }, []);
+
+  if (loading) {
+    return <div className="max-w-[1200px] mx-auto w-full text-center py-20 text-text-muted text-sm">Loading real-time insights...</div>;
+  }
+
+  if (error || !data) {
+    return (
+      <div className="max-w-[1200px] mx-auto w-full bg-white rounded-3xl p-12 shadow-card text-center">
+        <BarChart3 className="w-10 h-10 text-primary mx-auto mb-3" />
+        <h2 className="text-lg font-bold text-text-main mb-2">Travel Insights</h2>
+        <p className="text-sm text-text-muted mb-4">{error || 'No insights available yet.'}</p>
+        <Link to="/login" className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition inline-block">
+          Sign In
+        </Link>
+      </div>
+    );
+  }
+
+  const statCards = [
+    { label: 'Your Total Trips', value: String(data.totalTrips), icon: Activity, color: 'bg-blue-500' },
+    { label: 'Platform Users', value: String(data.platformStats?.activeUsers ?? 0), icon: Users, color: 'bg-green-500' },
+    { label: 'Destinations Visited', value: String(data.uniqueDestinations), icon: MapPin, color: 'bg-purple-500' },
+    { label: 'Avg. Trip Budget', value: `₹${Number(data.platformStats?.avgBudget ?? 0).toLocaleString()}`, icon: TrendingUp, color: 'bg-orange-500' },
+  ];
+
+  const monthlyData = data.monthlyData || [];
+  const maxTrips = Math.max(1, ...monthlyData.map((d) => d.trips));
+  const popularDestinations = data.popularDestinations || [];
+  const totalUserTrips = Math.max(1, data.totalTrips);
 
   return (
     <div className="max-w-[1200px] mx-auto w-full">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-text-main flex items-center gap-2">
-          <BarChart3 className="w-6 h-6" /> Research Insights
+          <BarChart3 className="w-6 h-6" /> Travel Insights
         </h1>
-        <p className="text-text-muted text-sm mt-1">Aggregated travel data for transportation research and planning</p>
+        <p className="text-text-muted text-sm mt-1">Live analytics computed directly from PostgreSQL trip records</p>
       </div>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-        {stats.map((stat, i) => (
+        {statCards.map((stat, i) => (
           <div key={i} className="bg-white rounded-3xl p-5 shadow-card">
             <div className="flex items-center justify-between mb-3">
               <div className={`w-11 h-11 rounded-xl ${stat.color} flex items-center justify-center`}>
                 <stat.icon className="w-5 h-5 text-white" />
               </div>
-              <span className={`text-xs font-bold ${stat.change.startsWith('+') ? 'text-green-500' : 'text-red-500'}`}>
-                {stat.change}
-              </span>
+              <span className="text-xs font-bold text-green-600">Live</span>
             </div>
             <p className="text-2xl font-bold text-text-main">{stat.value}</p>
             <p className="text-xs text-text-muted font-medium mt-0.5">{stat.label}</p>
@@ -79,66 +85,74 @@ const Insights = () => {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Monthly Trips Chart */}
-        <div className="lg:col-span-8 bg-white rounded-3xl p-6 shadow-card">
-          <h2 className="text-lg font-bold text-text-main mb-4">Trips by Month</h2>
-          <div className="flex items-end gap-3 h-[200px]">
-            {monthlyData.map((d, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                <span className="text-[10px] text-text-muted font-semibold">{d.trips}</span>
-                <div className="w-full bg-gray-100 rounded-t-lg relative" style={{ height: '180px' }}>
-                  <div
-                    className="absolute bottom-0 left-0 right-0 bg-primary rounded-t-lg transition-all duration-500 hover:bg-blue-700"
-                    style={{ height: `${(d.trips / maxTrips) * 100}%` }}
-                  ></div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* Popular Destinations */}
+        <div className="bg-white rounded-3xl p-6 shadow-card">
+          <h2 className="text-lg font-bold text-text-main mb-4">Top Destinations</h2>
+          {popularDestinations.length === 0 ? (
+            <p className="text-xs text-text-muted py-6 text-center">Plan trips to see destination analytics.</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {popularDestinations.map((dest) => (
+                <div key={dest.name}>
+                  <div className="flex justify-between text-xs font-semibold mb-1.5">
+                    <span className="text-text-main">{dest.name}</span>
+                    <span className="text-text-muted">{dest.trips} trip(s)</span>
+                  </div>
+                  <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-primary rounded-full" style={{ width: `${dest.percentage}%` }}></div>
+                  </div>
                 </div>
-                <span className="text-[10px] text-text-muted font-medium">{d.month}</span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Travel Mode Distribution */}
-        <div className="lg:col-span-4 bg-white rounded-3xl p-6 shadow-card">
-          <h2 className="text-lg font-bold text-text-main mb-4">Travel Modes</h2>
-          <div className="flex flex-col gap-5">
-            {travelModes.map((mode, i) => (
-              <div key={i}>
-                <div className="flex items-center justify-between mb-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className={`w-8 h-8 rounded-lg ${mode.color} flex items-center justify-center`}>
-                      <mode.icon className="w-4 h-4 text-white" />
+        {/* Travel Modes */}
+        <div className="bg-white rounded-3xl p-6 shadow-card">
+          <h2 className="text-lg font-bold text-text-main mb-4">Your Travel Modes</h2>
+          {(data.modeBreakdown || []).length === 0 ? (
+            <p className="text-xs text-text-muted py-6 text-center">No trips recorded yet.</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {data.modeBreakdown.map((item, idx) => {
+                const Icon = modeIcons[item.mode] || Activity;
+                const pct = Math.round((item.count / totalUserTrips) * 100);
+                const color = modeColors[idx % modeColors.length];
+                return (
+                  <div key={item.mode} className="flex items-center gap-3">
+                    <div className={`w-9 h-9 rounded-xl ${color} text-white flex items-center justify-center shrink-0`}>
+                      <Icon className="w-4 h-4" />
                     </div>
-                    <span className="text-sm font-semibold text-text-main">{mode.mode}</span>
+                    <div className="flex-1">
+                      <div className="flex justify-between text-xs font-semibold mb-1">
+                        <span className="capitalize text-text-main">{item.mode}</span>
+                        <span className="text-text-muted">{item.count} ({pct}%)</span>
+                      </div>
+                      <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                        <div className={`h-full ${color} rounded-full`} style={{ width: `${pct}%` }}></div>
+                      </div>
+                    </div>
                   </div>
-                  <span className="text-sm font-bold text-text-main">{mode.percentage}%</span>
-                </div>
-                <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                  <div className={`h-full ${mode.barColor} rounded-full transition-all duration-700`} style={{ width: `${mode.percentage}%` }}></div>
-                </div>
-              </div>
-            ))}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Popular Destinations */}
-      <div className="bg-white rounded-3xl p-6 shadow-card mt-6">
-        <h2 className="text-lg font-bold text-text-main mb-4">Popular Destinations</h2>
-        <div className="flex flex-col gap-4">
-          {popularDestinations.map((dest, i) => (
-            <div key={i} className="flex items-center gap-4">
-              <span className="w-6 text-sm font-bold text-text-muted text-right">#{i + 1}</span>
-              <div className="flex-1">
-                <div className="flex justify-between mb-1">
-                  <span className="text-sm font-semibold text-text-main">{dest.name}</span>
-                  <span className="text-xs text-text-muted font-medium">{dest.trips} trips</span>
-                </div>
-                <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-primary rounded-full transition-all duration-700" style={{ width: `${dest.percentage}%` }}></div>
-                </div>
-              </div>
+      {/* Monthly Trips Chart */}
+      <div className="bg-white rounded-3xl p-6 shadow-card">
+        <h2 className="text-lg font-bold text-text-main mb-4">Monthly Trip Distribution</h2>
+        <div className="flex items-end gap-2 h-44 pt-4">
+          {monthlyData.map((m) => (
+            <div key={m.month} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+              <span className="text-[10px] font-bold text-text-muted">{m.trips > 0 ? m.trips : ''}</span>
+              <div
+                className="w-full max-w-[32px] bg-primary/85 rounded-t-lg transition-all"
+                style={{ height: `${Math.max(4, Math.round((m.trips / maxTrips) * 120))}px` }}
+              ></div>
+              <span className="text-[11px] font-medium text-text-muted">{m.month}</span>
             </div>
           ))}
         </div>

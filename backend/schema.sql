@@ -20,8 +20,10 @@ CREATE TABLE IF NOT EXISTS trips (
     travellers INTEGER DEFAULT 1,
     budget DECIMAL(10, 2),
     notes TEXT,
+    status VARCHAR(50) DEFAULT 'upcoming',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'upcoming';
 
 CREATE TABLE IF NOT EXISTS destinations (
     id SERIAL PRIMARY KEY,

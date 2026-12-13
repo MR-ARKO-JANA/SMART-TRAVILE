@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { MapPin, Calendar, Users, IndianRupee, Navigation, Car, Train, Plane as PlaneIcon, Bike, Ship, StickyNote } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { MapPin, Calendar, Users, IndianRupee, Navigation, Car, Train, Plane as PlaneIcon, Bike, Ship, StickyNote, Sparkles } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 
 const travelModes = [
@@ -11,12 +12,22 @@ const travelModes = [
 ];
 
 const PlanTrip = () => {
+  const [searchParams] = useSearchParams();
   const [form, setForm] = useState({
-    origin: '', destination: '', travel_date: '', travel_mode: '', travellers: 1, budget: '', notes: ''
+    origin: '', destination: searchParams.get('destination') || '', travel_date: '', travel_mode: '', travellers: 1, budget: '', notes: ''
   });
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [apiError, setApiError] = useState('');
+
+  useEffect(() => {
+    const dest = searchParams.get('destination');
+    if (dest) {
+      setForm((prev) => ({ ...prev, destination: dest }));
+    }
+  }, [searchParams]);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -35,19 +46,57 @@ const PlanTrip = () => {
     return Object.keys(newErrors).length === 0;
   };
 
+  const handleAiSuggest = async () => {
+    if (!form.destination.trim()) {
+      setErrors((prev) => ({ ...prev, destination: 'Enter a destination first for AI suggestions' }));
+      return;
+    }
+    setApiError('');
+    setIsGeneratingAi(true);
+    try {
+      const { data } = await api.post('/trips/ai-plan', {
+        origin: form.origin,
+        destination: form.destination,
+        travel_date: form.travel_date,
+        travel_mode: form.travel_mode,
+        travellers: form.travellers,
+      });
+      setForm((prev) => ({
+        ...prev,
+        budget: data.estimated_budget ? String(data.estimated_budget) : prev.budget,
+        notes: data.notes || prev.notes,
+      }));
+    } catch (err) {
+      setApiError(
+        err.response?.status === 401
+          ? 'Please sign in to use AI Trip Suggestions.'
+          : err.response?.data?.message || 'Could not generate AI suggestion.'
+      );
+    } finally {
+      setIsGeneratingAi(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) return;
     setIsSubmitting(true);
+    setApiError('');
     try {
-      await api.post('/trips', form);
+      await api.post('/trips', {
+        ...form,
+        travellers: Number(form.travellers) || 1,
+        budget: form.budget ? Number(form.budget) : null,
+      });
       setSuccess(true);
       setForm({ origin: '', destination: '', travel_date: '', travel_mode: '', travellers: 1, budget: '', notes: '' });
-      setTimeout(() => setSuccess(false), 3000);
+      setTimeout(() => setSuccess(false), 3500);
     } catch (err) {
-      console.log('Submitted locally');
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
+      setApiError(
+        err.response?.status === 401
+          ? 'Please sign in to save your trip.'
+          : err.response?.data?.message || 'Failed to save trip.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -55,20 +104,38 @@ const PlanTrip = () => {
 
   return (
     <div className="max-w-[900px] mx-auto w-full">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-text-main">Plan a Trip</h1>
-        <p className="text-text-muted text-sm mt-1">Fill in the details to plan your next Indian travel adventure</p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-text-main">Plan a Trip</h1>
+          <p className="text-text-muted text-sm mt-1">Fill in the details or use Gemini AI to estimate budget & itinerary</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleAiSuggest}
+          disabled={isGeneratingAi}
+          className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition shadow-sm"
+        >
+          <Sparkles className="w-4 h-4" />
+          {isGeneratingAi ? 'Generating AI Plan...' : 'AI Suggest Budget & Notes'}
+        </button>
       </div>
 
       {success && (
-        <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-2xl text-green-700 text-sm font-semibold flex items-center gap-2 animate-pulse">
-          ✅ Trip planned successfully!
+        <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-2xl text-green-700 text-sm font-semibold flex items-center justify-between">
+          <span>✅ Trip saved to database!</span>
+          <Link to="/trips" className="underline font-bold">View My Trips</Link>
+        </div>
+      )}
+
+      {apiError && (
+        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-sm font-semibold flex items-center justify-between">
+          <span>{apiError}</span>
+          {apiError.includes('sign in') && <Link to="/login" className="underline font-bold">Sign In</Link>}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="bg-white rounded-3xl p-8 shadow-card">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Origin */}
           <div>
             <label className="text-sm font-semibold text-text-main mb-1.5 block">Origin</label>
             <div className="relative">
@@ -79,7 +146,6 @@ const PlanTrip = () => {
             {errors.origin && <p className="text-red-500 text-xs mt-1">{errors.origin}</p>}
           </div>
 
-          {/* Destination */}
           <div>
             <label className="text-sm font-semibold text-text-main mb-1.5 block">Destination</label>
             <div className="relative">
@@ -90,7 +156,6 @@ const PlanTrip = () => {
             {errors.destination && <p className="text-red-500 text-xs mt-1">{errors.destination}</p>}
           </div>
 
-          {/* Travel Date */}
           <div>
             <label className="text-sm font-semibold text-text-main mb-1.5 block">Travel Date</label>
             <div className="relative">
@@ -101,7 +166,6 @@ const PlanTrip = () => {
             {errors.travel_date && <p className="text-red-500 text-xs mt-1">{errors.travel_date}</p>}
           </div>
 
-          {/* Travellers */}
           <div>
             <label className="text-sm font-semibold text-text-main mb-1.5 block">Travellers</label>
             <div className="relative">
@@ -112,7 +176,6 @@ const PlanTrip = () => {
             {errors.travellers && <p className="text-red-500 text-xs mt-1">{errors.travellers}</p>}
           </div>
 
-          {/* Budget */}
           <div>
             <label className="text-sm font-semibold text-text-main mb-1.5 block">Estimated Budget (₹ INR)</label>
             <div className="relative">
@@ -124,7 +187,6 @@ const PlanTrip = () => {
           </div>
         </div>
 
-        {/* Travel Mode */}
         <div className="mt-6">
           <label className="text-sm font-semibold text-text-main mb-3 block">Travel Mode</label>
           <div className="flex flex-wrap gap-3">
@@ -138,7 +200,6 @@ const PlanTrip = () => {
           {errors.travel_mode && <p className="text-red-500 text-xs mt-1">{errors.travel_mode}</p>}
         </div>
 
-        {/* Notes */}
         <div className="mt-6">
           <label className="text-sm font-semibold text-text-main mb-1.5 block">Notes (optional)</label>
           <div className="relative">
@@ -153,7 +214,7 @@ const PlanTrip = () => {
             className="flex-1 py-3.5 bg-primary hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-xl font-semibold transition-all shadow-sm flex items-center justify-center">
             {isSubmitting ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : 'Plan Trip'}
           </button>
-          <button type="button" onClick={() => setForm({ origin: '', destination: '', travel_date: '', travel_mode: '', travellers: 1, budget: '', notes: '' })}
+          <button type="button" onClick={() => { setForm({ origin: '', destination: '', travel_date: '', travel_mode: '', travellers: 1, budget: '', notes: '' }); setApiError(''); }}
             className="px-8 py-3.5 bg-gray-100 hover:bg-gray-200 text-text-muted rounded-xl font-semibold transition-all">
             Reset
           </button>
