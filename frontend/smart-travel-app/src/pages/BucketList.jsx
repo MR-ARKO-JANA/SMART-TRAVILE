@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Heart, Trash2, IndianRupee, Sun, Snowflake, Cloud, Leaf, Search } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 const seasonIcons = { Summer: Sun, Winter: Snowflake, Autumn: Leaf, Spring: Cloud, 'Year-round': Sun };
 
 const BucketList = () => {
+  const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [destinations, setDestinations] = useState([]);
   const [tab, setTab] = useState('saved');
   const [searchQuery, setSearchQuery] = useState('');
@@ -19,7 +22,7 @@ const BucketList = () => {
       setError('');
       const [{ data: allDests }, bucketRes] = await Promise.all([
         api.get('/destinations'),
-        api.get('/bucketlist').catch(() => ({ data: [] })),
+        user ? api.get('/bucketlist').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
       ]);
       const savedMap = new Map(bucketRes.data.map((item) => [item.id, item.bucket_id]));
       setDestinations(
@@ -41,6 +44,21 @@ const BucketList = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    const discover = searchParams.get('discover');
+    if (discover) {
+      setSearchParams({}, { replace: true });
+      setSearching(true);
+      api.get(`/destinations/search?q=${encodeURIComponent(discover)}`)
+        .then(() => {
+          setTab('explore');
+          return loadData();
+        })
+        .catch((err) => setError(err.response?.data?.message || 'Destination not found.'))
+        .finally(() => setSearching(false));
+    }
+  }, [searchParams]);
 
   const handleDiscover = async (e) => {
     e.preventDefault();

@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Car, Train, Plane, Bike, Ship, IndianRupee, Trash2, Eye, Search } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 const modeIcons = { car: Car, train: Train, flight: Plane, bike: Bike, ship: Ship };
 
 const Trips = () => {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [trips, setTrips] = useState([]);
   const [search, setSearch] = useState(searchParams.get('search') || '');
@@ -18,6 +20,12 @@ const Trips = () => {
   }, [searchParams]);
 
   useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      setError('Please sign in to view your saved trips.');
+      setTrips([]);
+      return;
+    }
     const fetchTrips = async () => {
       try {
         setLoading(true);
@@ -36,7 +44,7 @@ const Trips = () => {
       }
     };
     fetchTrips();
-  }, []);
+  }, [user]);
 
   const filteredTrips = trips.filter((t) => {
     const matchSearch =

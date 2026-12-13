@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MapPin, Calendar, Users, IndianRupee, Navigation, Car, Train, Plane as PlaneIcon, Bike, Ship, StickyNote, Sparkles } from 'lucide-react';
+import { MapPin, Calendar, Users, IndianRupee, Navigation, Car, Train, Plane as PlaneIcon, Bike, Ship, StickyNote, Sparkles, Compass, Hotel, ExternalLink, Star, Clock } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 
@@ -19,6 +19,8 @@ const PlanTrip = () => {
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [isExploring, setIsExploring] = useState(false);
+  const [routeInfo, setRouteInfo] = useState(null);
   const [success, setSuccess] = useState(false);
   const [apiError, setApiError] = useState('');
 
@@ -28,6 +30,39 @@ const PlanTrip = () => {
       setForm((prev) => ({ ...prev, destination: dest }));
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    const applyPendingFields = (fields) => {
+      if (!fields || typeof fields !== 'object') return;
+      setForm((prev) => ({
+        ...prev,
+        origin: fields.origin ?? prev.origin,
+        destination: fields.destination ?? prev.destination,
+        travel_date: fields.travel_date ?? prev.travel_date,
+        travel_mode: fields.travel_mode ? String(fields.travel_mode).toLowerCase() : prev.travel_mode,
+        travellers: fields.travellers ? Number(fields.travellers) : prev.travellers,
+        budget: fields.budget !== undefined && fields.budget !== null ? String(fields.budget) : prev.budget,
+        notes: fields.notes ?? prev.notes,
+      }));
+      setErrors({});
+    };
+
+    const raw = sessionStorage.getItem('ai_pending_form');
+    if (raw) {
+      sessionStorage.removeItem('ai_pending_form');
+      try {
+        applyPendingFields(JSON.parse(raw));
+      } catch {}
+    }
+
+    const handleAiFill = (e) => {
+      sessionStorage.removeItem('ai_pending_form');
+      applyPendingFields(e.detail);
+    };
+
+    window.addEventListener('ai-fill-form', handleAiFill);
+    return () => window.removeEventListener('ai-fill-form', handleAiFill);
+  }, []);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -77,6 +112,33 @@ const PlanTrip = () => {
     }
   };
 
+  const handleExploreRoute = async () => {
+    if (!form.origin.trim() || !form.destination.trim()) {
+      setErrors((prev) => ({
+        ...prev,
+        origin: !form.origin.trim() ? 'Enter origin to explore route' : prev.origin,
+        destination: !form.destination.trim() ? 'Enter destination to explore route' : prev.destination,
+      }));
+      return;
+    }
+    setApiError('');
+    setIsExploring(true);
+    try {
+      const params = new URLSearchParams({
+        origin: form.origin.trim(),
+        destination: form.destination.trim(),
+        travel_date: form.travel_date || '',
+        travellers: String(form.travellers || 1),
+      });
+      const { data } = await api.get(`/trips/explore-route?${params.toString()}`);
+      setRouteInfo(data);
+    } catch (err) {
+      setApiError(err.response?.data?.message || 'Could not load route and hotel details.');
+    } finally {
+      setIsExploring(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) return;
@@ -109,15 +171,26 @@ const PlanTrip = () => {
           <h1 className="text-2xl font-bold text-text-main">Plan a Trip</h1>
           <p className="text-text-muted text-sm mt-1">Fill in the details or use Gemini AI to estimate budget & itinerary</p>
         </div>
-        <button
-          type="button"
-          onClick={handleAiSuggest}
-          disabled={isGeneratingAi}
-          className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition shadow-sm"
-        >
-          <Sparkles className="w-4 h-4" />
-          {isGeneratingAi ? 'Generating AI Plan...' : 'AI Suggest Budget & Notes'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExploreRoute}
+            disabled={isExploring}
+            className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-primary border border-blue-200 disabled:opacity-60 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition shadow-sm"
+          >
+            <Compass className="w-4 h-4" />
+            {isExploring ? 'Loading Route & Hotels...' : 'Explore Route, Hotels & Costs'}
+          </button>
+          <button
+            type="button"
+            onClick={handleAiSuggest}
+            disabled={isGeneratingAi}
+            className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            {isGeneratingAi ? 'Generating AI Plan...' : 'AI Suggest Budget & Notes'}
+          </button>
+        </div>
       </div>
 
       {success && (
@@ -214,12 +287,128 @@ const PlanTrip = () => {
             className="flex-1 py-3.5 bg-primary hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-xl font-semibold transition-all shadow-sm flex items-center justify-center">
             {isSubmitting ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : 'Plan Trip'}
           </button>
-          <button type="button" onClick={() => { setForm({ origin: '', destination: '', travel_date: '', travel_mode: '', travellers: 1, budget: '', notes: '' }); setApiError(''); }}
+          <button type="button" onClick={() => { setForm({ origin: '', destination: '', travel_date: '', travel_mode: '', travellers: 1, budget: '', notes: '' }); setApiError(''); setRouteInfo(null); }}
             className="px-8 py-3.5 bg-gray-100 hover:bg-gray-200 text-text-muted rounded-xl font-semibold transition-all">
             Reset
           </button>
         </div>
       </form>
+
+      {routeInfo && (
+        <div className="mt-8 space-y-6">
+          {/* Route & Map Overview */}
+          <div className="bg-white rounded-3xl p-6 shadow-card">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-text-main">
+                  Route: {routeInfo.origin?.name} → {routeInfo.destination?.name}
+                </h2>
+                <p className="text-xs text-text-muted mt-0.5">
+                  Road distance: <strong>{routeInfo.distanceKm} km</strong> • Driving time: <strong>{routeInfo.roadDuration}</strong>
+                </p>
+              </div>
+              <a
+                href={routeInfo.googleMapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="px-4 py-2 bg-primary hover:bg-blue-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Open Directions in Google Maps
+              </a>
+            </div>
+
+            {routeInfo.destination?.lat && routeInfo.destination?.lon && (
+              <div className="w-full h-[240px] rounded-2xl overflow-hidden bg-gray-100 border border-gray-100">
+                <iframe
+                  title="Destination Map"
+                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${routeInfo.destination.lon - 0.12},${routeInfo.destination.lat - 0.12},${routeInfo.destination.lon + 0.12},${routeInfo.destination.lat + 0.12}&layer=mapnik&marker=${routeInfo.destination.lat},${routeInfo.destination.lon}`}
+                  className="w-full h-full border-0"
+                  loading="lazy"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Available Transportation & Cost Breakdown */}
+          {routeInfo.transports?.length > 0 && (
+            <div className="bg-white rounded-3xl p-6 shadow-card">
+              <h2 className="text-lg font-bold text-text-main mb-4">Available Transport & Estimated Cost</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {routeInfo.transports.map((t, idx) => (
+                  <div key={idx} className="p-4 rounded-2xl border border-gray-100 bg-gray-50/70 flex flex-col justify-between gap-3">
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="font-bold text-sm text-text-main">{t.label}</span>
+                        <span className="text-sm font-bold text-primary">₹{Number(t.estimatedCostInr || 0).toLocaleString()}</span>
+                      </div>
+                      <p className="text-xs text-text-muted flex items-center gap-1 mb-1">
+                        <Clock className="w-3.5 h-3.5" /> {t.duration}
+                      </p>
+                      <p className="text-xs text-text-main leading-relaxed">{t.routeDetails}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const mappedMode = ['flight', 'train', 'car', 'bike', 'ship'].includes(t.mode) ? t.mode : 'car';
+                        setForm((prev) => ({
+                          ...prev,
+                          travel_mode: mappedMode,
+                          budget: t.estimatedCostInr ? String(t.estimatedCostInr) : prev.budget,
+                        }));
+                      }}
+                      className="w-full py-2 bg-white hover:bg-blue-50 text-primary border border-blue-200 rounded-xl text-xs font-semibold transition"
+                    >
+                      Use This Mode & Cost
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Live Hotels at Destination */}
+          <div className="bg-white rounded-3xl p-6 shadow-card">
+            <h2 className="text-lg font-bold text-text-main mb-4 flex items-center gap-2">
+              <Hotel className="w-5 h-5 text-primary" /> Hotels & Stays in {routeInfo.destination?.name}
+            </h2>
+            {routeInfo.hotels?.length === 0 ? (
+              <p className="text-xs text-text-muted">No live hotel listings found for this location.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {routeInfo.hotels.map((h) => (
+                  <div key={h.id} className="rounded-2xl border border-gray-100 overflow-hidden flex flex-col bg-gray-50/40">
+                    {h.image && (
+                      <img src={h.image} alt={h.name} className="w-full h-32 object-cover" />
+                    )}
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+                      <div>
+                        <h3 className="font-bold text-sm text-text-main line-clamp-1">{h.name}</h3>
+                        <p className="text-[11px] text-text-muted capitalize">{h.type} • {h.source}</p>
+                        <div className="flex items-center justify-between mt-2">
+                          <span className="text-xs font-bold text-primary">{h.pricePerNight}</span>
+                          {h.rating && (
+                            <span className="text-xs font-semibold text-text-main flex items-center gap-1">
+                              <Star className="w-3.5 h-3.5 fill-yellow-400 text-yellow-400" /> {h.rating}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <a
+                        href={h.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 py-2 bg-primary hover:bg-blue-700 text-white rounded-xl text-xs font-semibold text-center transition"
+                      >
+                        View Hotel
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

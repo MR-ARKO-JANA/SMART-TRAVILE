@@ -24,6 +24,9 @@ const Navbar = () => {
         <div className="relative flex items-center w-full h-10 rounded-full bg-white shadow-sm border border-gray-100 px-4">
           <Search className="w-4 h-4 text-gray-400 mr-2" />
           <input
+            id="navbar-search"
+            name="search"
+            aria-label="Search trips and destinations"
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

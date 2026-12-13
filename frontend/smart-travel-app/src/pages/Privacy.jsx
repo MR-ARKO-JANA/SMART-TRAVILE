@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Eye, MapPin, Database, ToggleLeft, ToggleRight, FileText, Lock } from 'lucide-react';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 const Privacy = () => {
+  const { user } = useAuth();
   const [consent, setConsent] = useState({
     research_data: false,
     location_data: false,
@@ -11,6 +13,7 @@ const Privacy = () => {
   });
 
   useEffect(() => {
+    if (!user) return;
     const fetchConsent = async () => {
       try {
         const { data } = await api.get('/consent');

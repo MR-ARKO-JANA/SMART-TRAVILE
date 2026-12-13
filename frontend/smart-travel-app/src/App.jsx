@@ -14,6 +14,7 @@ import Safety from './pages/Safety';
 import Privacy from './pages/Privacy';
 import Insights from './pages/Insights';
 import Profile from './pages/Profile';
+import Settings from './pages/Settings';
 
 const AppContent = () => {
   const location = useLocation();
@@ -41,6 +42,7 @@ const AppContent = () => {
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/insights" element={<Insights />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </Layout>

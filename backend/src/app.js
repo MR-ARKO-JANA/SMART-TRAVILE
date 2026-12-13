@@ -13,6 +13,7 @@ import consentRoutes from './routes/consentRoutes.js';
 import destinationRoutes from './routes/destinationRoutes.js';
 import alertRoutes from './routes/alertRoutes.js';
 import insightsRoutes from './routes/insightsRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 
 const app = express();
 
@@ -62,6 +63,7 @@ app.use('/api/consent', consentRoutes);
 app.use('/api/destinations', destinationRoutes);
 app.use('/api/alerts', alertRoutes);
 app.use('/api/insights', insightsRoutes);
+app.use('/api/ai', authLimiter, aiRoutes);
 
 // Error Middleware
 app.use(notFound);

@@ -53,4 +53,13 @@ describe('API security & routing', () => {
     });
     assert.equal(res.status, 400);
   });
+
+  it('rejects empty voice command payload with 400', async () => {
+    const res = await fetch(`${baseUrl}/api/ai/voice-command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(res.status, 400);
+  });
 });

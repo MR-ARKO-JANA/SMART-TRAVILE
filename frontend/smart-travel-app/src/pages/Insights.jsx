@@ -2,16 +2,23 @@ import React, { useState, useEffect } from 'react';
 import { TrendingUp, Users, MapPin, Plane, Car, Train, Bike, Ship, BarChart3, Activity } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 const modeIcons = { flight: Plane, car: Car, train: Train, bike: Bike, ship: Ship };
 const modeColors = ['bg-blue-500', 'bg-green-500', 'bg-purple-500', 'bg-orange-500', 'bg-pink-500'];
 
 const Insights = () => {
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      setError('Please sign in to view live travel insights.');
+      return;
+    }
     const fetchInsights = async () => {
       try {
         setLoading(true);

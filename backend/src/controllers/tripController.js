@@ -143,7 +143,7 @@ export const generateAiPlan = async (req, res) => {
     const prompt = `Create a concise, practical travel plan in India from ${origin || 'India'} to ${destination} on ${travel_date || 'upcoming dates'} for ${travellers || 1} traveller(s) by ${travel_mode || 'train/flight'}. Include top 3 places to visit, best local food, and a realistic estimated budget in INR (number only). Return JSON with keys: "estimated_budget" (number) and "notes" (string summary under 400 chars).`;
 
     const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

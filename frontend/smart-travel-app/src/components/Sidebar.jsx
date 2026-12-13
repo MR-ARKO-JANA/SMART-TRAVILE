@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Map, FileText, Heart, Bell, Shield, Lock, BarChart3, User, Settings, Sun, Plane } from 'lucide-react';
+import { Home, Map, FileText, Heart, Bell, Shield, Lock, BarChart3, User, Settings, Plane } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 const Sidebar = () => {
