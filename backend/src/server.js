@@ -24,12 +24,19 @@ const initDatabase = async () => {
 };
 
 const startServer = async () => {
+  if (!process.env.JWT_SECRET) {
+    console.error('❌ JWT_SECRET is not set. Refusing to start.');
+    process.exit(1);
+  }
+  if (!process.env.DATABASE_URL) {
+    console.error('❌ DATABASE_URL is not set. Refusing to start.');
+    process.exit(1);
+  }
+
   try {
-    // Test database connection
     const result = await pool.query('SELECT NOW()');
     console.log('✅ Neon PostgreSQL connected at:', result.rows[0].now);
 
-    // Auto-create tables from schema.sql
     await initDatabase();
 
     app.listen(PORT, () => {
@@ -37,10 +44,7 @@ const startServer = async () => {
     });
   } catch (error) {
     console.error('❌ Database connection failed:', error.message);
-    console.log('⚠️  Starting server without database...');
-    app.listen(PORT, () => {
-      console.log(`🚀 Server running WITHOUT database on port ${PORT}`);
-    });
+    process.exit(1);
   }
 };
 

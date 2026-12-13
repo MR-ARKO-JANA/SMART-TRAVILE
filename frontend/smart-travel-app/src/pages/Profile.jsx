@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, Mail, Camera, MapPin, Calendar, Shield, LogOut, Edit3, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 
 const Profile = () => {
   const { user, logout } = useAuth();
@@ -13,6 +14,7 @@ const Profile = () => {
     bio: 'Passionate traveller exploring the beauty of India one city at a time.',
     avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=256&h=256&fit=crop',
   });
+  const [statsData, setStatsData] = useState(null);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -22,22 +24,49 @@ const Profile = () => {
         name: user.name || prev.name,
         email: user.email || prev.email,
       }));
+
+      Promise.all([
+        api.get('/auth/profile').catch(() => null),
+        api.get('/insights').catch(() => null),
+      ]).then(([profRes, insRes]) => {
+        if (profRes?.data) {
+          setProfile((prev) => ({
+            ...prev,
+            name: profRes.data.name || prev.name,
+            email: profRes.data.email || prev.email,
+            location: profRes.data.location || prev.location,
+            bio: profRes.data.bio || prev.bio,
+          }));
+        }
+        if (insRes?.data) {
+          setStatsData(insRes.data);
+        }
+      });
     }
   }, [user]);
 
   const handleChange = (e) => setProfile({ ...profile, [e.target.name]: e.target.value });
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    try {
+      await api.put('/auth/profile', {
+        name: profile.name,
+        location: profile.location,
+        bio: profile.bio,
+      });
+    } catch {
+      // Ignore if unauthenticated
+    }
     setIsEditing(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
 
   const travelStats = [
-    { label: 'Trips Taken', value: '4' },
-    { label: 'Destinations Visited', value: '8' },
-    { label: 'Bucket List', value: '5' },
-    { label: 'Total Spent', value: '₹74,000' },
+    { label: 'Trips Taken', value: statsData ? String(statsData.totalTrips) : '4' },
+    { label: 'Destinations Visited', value: statsData ? String(statsData.uniqueDestinations) : '8' },
+    { label: 'Bucket List', value: statsData ? String(statsData.bucketListCount) : '5' },
+    { label: 'Total Spent', value: statsData ? `₹${Number(statsData.totalBudget || 0).toLocaleString()}` : '₹74,000' },
   ];
 
   return (

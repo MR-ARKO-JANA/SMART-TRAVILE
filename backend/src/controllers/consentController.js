@@ -28,24 +28,42 @@ export const getConsent = async (req, res) => {
 // @access  Private
 export const updateConsent = async (req, res) => {
   try {
-    const { research_data_enabled, location_data_enabled } = req.body;
+    const {
+      research_data_enabled,
+      location_data_enabled,
+      analytics_enabled,
+      personalized_enabled,
+    } = req.body;
 
     const updatedConsent = await pool.query(
       `UPDATE consent 
        SET research_data_enabled = COALESCE($1, research_data_enabled), 
            location_data_enabled = COALESCE($2, location_data_enabled),
+           analytics_enabled = COALESCE($3, analytics_enabled),
+           personalized_enabled = COALESCE($4, personalized_enabled),
            updated_at = CURRENT_TIMESTAMP
-       WHERE user_id = $3 
+       WHERE user_id = $5 
        RETURNING *`,
-      [research_data_enabled, location_data_enabled, req.user.id]
+      [
+        research_data_enabled ?? null,
+        location_data_enabled ?? null,
+        analytics_enabled ?? null,
+        personalized_enabled ?? null,
+        req.user.id,
+      ]
     );
 
     if (updatedConsent.rows.length === 0) {
-      // If it didn't exist, create it
       const newConsent = await pool.query(
-        `INSERT INTO consent (user_id, research_data_enabled, location_data_enabled) 
-         VALUES ($1, $2, $3) RETURNING *`,
-        [req.user.id, research_data_enabled, location_data_enabled]
+        `INSERT INTO consent (user_id, research_data_enabled, location_data_enabled, analytics_enabled, personalized_enabled) 
+         VALUES ($1, COALESCE($2, false), COALESCE($3, false), COALESCE($4, true), COALESCE($5, true)) RETURNING *`,
+        [
+          req.user.id,
+          research_data_enabled ?? null,
+          location_data_enabled ?? null,
+          analytics_enabled ?? null,
+          personalized_enabled ?? null,
+        ]
       );
       return res.json(newConsent.rows[0]);
     }

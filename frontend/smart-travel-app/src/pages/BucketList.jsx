@@ -1,27 +1,74 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Heart, Trash2, IndianRupee, Sun, Snowflake, Cloud, Leaf } from 'lucide-react';
+import api from '../services/api';
 
 const seasonIcons = { Summer: Sun, Winter: Snowflake, Autumn: Leaf, Spring: Cloud, 'Year-round': Sun };
 
-const initialDestinations = [
-  { id: 1, name: 'Taj Mahal', description: 'Iconic marble mausoleum in Agra', best_season: 'Winter', estimated_budget: 12000, image: 'https://images.unsplash.com/photo-1564507592333-c60657eea523?w=400&q=80', saved: true },
-  { id: 2, name: 'Jaipur', description: 'The Pink City with majestic forts and palaces', best_season: 'Autumn', estimated_budget: 15000, image: 'https://images.unsplash.com/photo-1605649487212-4dcb18a2bd72?w=400&q=80', saved: true },
-  { id: 3, name: 'Kerala Backwaters', description: 'Serene houseboat cruises through lush waterways', best_season: 'Winter', estimated_budget: 25000, image: 'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?w=400&q=80', saved: true },
-  { id: 4, name: 'Goa', description: 'Sun, sand, and vibrant nightlife', best_season: 'Summer', estimated_budget: 18000, image: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=400&q=80', saved: false },
-  { id: 5, name: 'Varanasi', description: 'Spiritual capital of India on the banks of Ganges', best_season: 'Year-round', estimated_budget: 10000, image: 'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?w=400&q=80', saved: false },
-  { id: 6, name: 'Ladakh', description: 'High-altitude desert with stunning mountain passes', best_season: 'Summer', estimated_budget: 35000, image: 'https://images.unsplash.com/photo-1623547076495-2fc45dfb1e95?w=400&q=80', saved: false },
+const fallbackDestinations = [
+  { id: 1, name: 'Taj Mahal', description: 'Iconic marble mausoleum in Agra', best_season: 'Winter', estimated_budget: 12000, image_url: 'https://images.unsplash.com/photo-1564507592333-c60657eea523?w=400&q=80', saved: true },
+  { id: 2, name: 'Jaipur', description: 'The Pink City with majestic forts and palaces', best_season: 'Autumn', estimated_budget: 15000, image_url: 'https://images.unsplash.com/photo-1605649487212-4dcb18a2bd72?w=400&q=80', saved: true },
+  { id: 3, name: 'Kerala Backwaters', description: 'Serene houseboat cruises through lush waterways', best_season: 'Winter', estimated_budget: 25000, image_url: 'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?w=400&q=80', saved: true },
+  { id: 4, name: 'Goa', description: 'Sun, sand, and vibrant nightlife', best_season: 'Summer', estimated_budget: 18000, image_url: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=400&q=80', saved: false },
+  { id: 5, name: 'Varanasi', description: 'Spiritual capital of India on the banks of Ganges', best_season: 'Year-round', estimated_budget: 10000, image_url: 'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?w=400&q=80', saved: false },
+  { id: 6, name: 'Ladakh', description: 'High-altitude desert with stunning mountain passes', best_season: 'Summer', estimated_budget: 35000, image_url: 'https://images.unsplash.com/photo-1623547076495-2fc45dfb1e95?w=400&q=80', saved: false },
 ];
 
 const BucketList = () => {
-  const [destinations, setDestinations] = useState(initialDestinations);
+  const [destinations, setDestinations] = useState(fallbackDestinations);
   const [tab, setTab] = useState('saved');
 
-  const toggleSave = (id) => {
-    setDestinations(destinations.map((d) => d.id === id ? { ...d, saved: !d.saved } : d));
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [{ data: allDests }, bucketRes] = await Promise.all([
+          api.get('/destinations'),
+          api.get('/bucketlist').catch(() => ({ data: [] })),
+        ]);
+        const savedMap = new Map(bucketRes.data.map((item) => [item.id, item.bucket_id]));
+        if (Array.isArray(allDests) && allDests.length > 0) {
+          setDestinations(
+            allDests.map((d) => ({
+              ...d,
+              estimated_budget: Number(d.estimated_budget || 0),
+              image_url: d.image_url || 'https://images.unsplash.com/photo-1524492412937-b28074a5d7da?w=400&q=80',
+              saved: savedMap.has(d.id),
+              bucket_id: savedMap.get(d.id) || null,
+            }))
+          );
+        }
+      } catch {
+        // Keep fallback destinations when offline/unauthenticated
+      }
+    };
+    loadData();
+  }, []);
+
+  const toggleSave = async (id) => {
+    const target = destinations.find((d) => d.id === id);
+    if (!target) return;
+
+    if (target.saved) {
+      return removeFromBucket(id);
+    }
+
+    try {
+      const { data } = await api.post('/bucketlist', { destination_id: id });
+      setDestinations(destinations.map((d) => (d.id === id ? { ...d, saved: true, bucket_id: data.id } : d)));
+    } catch {
+      setDestinations(destinations.map((d) => (d.id === id ? { ...d, saved: true } : d)));
+    }
   };
 
-  const removeFromBucket = (id) => {
-    setDestinations(destinations.map((d) => d.id === id ? { ...d, saved: false } : d));
+  const removeFromBucket = async (id) => {
+    const target = destinations.find((d) => d.id === id);
+    try {
+      if (target?.bucket_id) {
+        await api.delete(`/bucketlist/${target.bucket_id}`);
+      }
+    } catch {
+      // Optimistically update local state if offline
+    }
+    setDestinations(destinations.map((d) => (d.id === id ? { ...d, saved: false, bucket_id: null } : d)));
   };
 
   const savedList = destinations.filter((d) => d.saved);
@@ -59,7 +106,7 @@ const BucketList = () => {
           return (
             <div key={dest.id} className="bg-white rounded-3xl shadow-card overflow-hidden group hover:shadow-lg transition-shadow">
               <div className="relative h-[180px] overflow-hidden">
-                <img src={dest.image} alt={dest.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                <img src={dest.image_url || dest.image} alt={dest.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                 <button onClick={() => toggleSave(dest.id)} className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center shadow-md transition ${dest.saved ? 'bg-red-500 text-white' : 'bg-white/90 text-gray-400 hover:text-red-500'}`}>
                   <Heart className={`w-4 h-4 ${dest.saved ? 'fill-current' : ''}`} />
                 </button>

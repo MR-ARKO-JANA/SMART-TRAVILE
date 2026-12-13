@@ -13,6 +13,25 @@ export const getTrips = async (req, res) => {
   }
 };
 
+// @desc    Get single trip by ID for user
+// @route   GET /api/trips/:id
+// @access  Private
+export const getTripById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const trip = await pool.query('SELECT * FROM trips WHERE id = $1 AND user_id = $2', [id, req.user.id]);
+
+    if (trip.rows.length === 0) {
+      return res.status(404).json({ message: 'Trip not found' });
+    }
+
+    res.json(trip.rows[0]);
+  } catch (error) {
+    console.error('Error fetching trip:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
 // @desc    Create a new trip
 // @route   POST /api/trips
 // @access  Private

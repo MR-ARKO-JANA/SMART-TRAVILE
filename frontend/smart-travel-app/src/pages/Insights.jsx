@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { TrendingUp, Users, MapPin, Plane, Car, Train, BarChart3, PieChart, Activity } from 'lucide-react';
+import api from '../services/api';
 
-const stats = [
+const defaultStats = [
   { label: 'Total Trips', value: '1,284', change: '+12.5%', icon: Activity, color: 'bg-blue-500' },
   { label: 'Active Users', value: '342', change: '+8.2%', icon: Users, color: 'bg-green-500' },
   { label: 'Popular Routes', value: '56', change: '+3.1%', icon: MapPin, color: 'bg-purple-500' },
@@ -33,6 +34,24 @@ const monthlyData = [
 const maxTrips = Math.max(...monthlyData.map((d) => d.trips));
 
 const Insights = () => {
+  const [stats, setStats] = useState(defaultStats);
+
+  useEffect(() => {
+    api.get('/insights')
+      .then(({ data }) => {
+        if (data && data.totalTrips > 0) {
+          const avg = Math.round(data.totalBudget / data.totalTrips);
+          setStats([
+            { label: 'Your Total Trips', value: String(data.totalTrips), change: 'Live', icon: Activity, color: 'bg-blue-500' },
+            { label: 'Bucket List', value: String(data.bucketListCount), change: 'Live', icon: Users, color: 'bg-green-500' },
+            { label: 'Destinations', value: String(data.uniqueDestinations), change: 'Live', icon: MapPin, color: 'bg-purple-500' },
+            { label: 'Avg. Budget', value: `₹${avg.toLocaleString()}`, change: 'Live', icon: TrendingUp, color: 'bg-orange-500' },
+          ]);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <div className="max-w-[1200px] mx-auto w-full">
       <div className="mb-6">

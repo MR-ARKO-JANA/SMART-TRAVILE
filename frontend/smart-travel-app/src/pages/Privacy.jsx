@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Eye, MapPin, Database, ToggleLeft, ToggleRight, FileText, Lock } from 'lucide-react';
+import api from '../services/api';
 
 const Privacy = () => {
   const [consent, setConsent] = useState({
@@ -9,13 +10,40 @@ const Privacy = () => {
     personalized: true,
   });
 
+  useEffect(() => {
+    const fetchConsent = async () => {
+      try {
+        const { data } = await api.get('/consent');
+        setConsent({
+          research_data: Boolean(data.research_data_enabled),
+          location_data: Boolean(data.location_data_enabled),
+          analytics: data.analytics_enabled !== undefined ? Boolean(data.analytics_enabled) : true,
+          personalized: data.personalized_enabled !== undefined ? Boolean(data.personalized_enabled) : true,
+        });
+      } catch {
+        // Keep defaults when unauthenticated/offline
+      }
+    };
+    fetchConsent();
+  }, []);
+
   const toggleConsent = (key) => {
     setConsent({ ...consent, [key]: !consent[key] });
   };
 
   const [saved, setSaved] = useState(false);
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    try {
+      await api.put('/consent', {
+        research_data_enabled: consent.research_data,
+        location_data_enabled: consent.location_data,
+        analytics_enabled: consent.analytics,
+        personalized_enabled: consent.personalized,
+      });
+    } catch {
+      // Ignore if unauthenticated
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };

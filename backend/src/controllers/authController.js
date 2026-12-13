@@ -81,8 +81,11 @@ export const loginUser = async (req, res) => {
 // @access  Private
 export const getUserProfile = async (req, res) => {
   try {
-    const user = await pool.query('SELECT id, name, email, created_at FROM users WHERE id = $1', [req.user.id]);
-    
+    const user = await pool.query(
+      'SELECT id, name, email, location, bio, created_at FROM users WHERE id = $1',
+      [req.user.id]
+    );
+
     if (user.rows.length > 0) {
       res.json(user.rows[0]);
     } else {
@@ -90,6 +93,32 @@ export const getUserProfile = async (req, res) => {
     }
   } catch (error) {
     console.error('Error in getUserProfile:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// @desc    Update user profile
+// @route   PUT /api/auth/profile
+// @access  Private
+export const updateUserProfile = async (req, res) => {
+  try {
+    const { name, location, bio } = req.body;
+    const updated = await pool.query(
+      `UPDATE users
+       SET name = COALESCE($1, name),
+           location = COALESCE($2, location),
+           bio = COALESCE($3, bio)
+       WHERE id = $4
+       RETURNING id, name, email, location, bio, created_at`,
+      [name ?? null, location ?? null, bio ?? null, req.user.id]
+    );
+
+    if (updated.rows.length === 0) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    res.json(updated.rows[0]);
+  } catch (error) {
+    console.error('Error in updateUserProfile:', error);
     res.status(500).json({ message: 'Server error' });
   }
 };

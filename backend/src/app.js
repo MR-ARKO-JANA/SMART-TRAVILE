@@ -1,5 +1,8 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import pool from './config/db.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
 // Route imports
@@ -7,17 +10,58 @@ import authRoutes from './routes/authRoutes.js';
 import tripRoutes from './routes/tripRoutes.js';
 import bucketRoutes from './routes/bucketRoutes.js';
 import consentRoutes from './routes/consentRoutes.js';
+import destinationRoutes from './routes/destinationRoutes.js';
+import alertRoutes from './routes/alertRoutes.js';
+import insightsRoutes from './routes/insightsRoutes.js';
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+app.use(helmet());
+
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true,
+  })
+);
+
+app.use(express.json({ limit: '1mb' }));
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 50,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many requests, please try again later.' },
+});
+
+app.get('/api/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', database: 'connected' });
+  } catch {
+    res.status(503).json({ status: 'degraded', database: 'disconnected' });
+  }
+});
 
 // API Routes
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/trips', tripRoutes);
 app.use('/api/bucketlist', bucketRoutes);
 app.use('/api/consent', consentRoutes);
+app.use('/api/destinations', destinationRoutes);
+app.use('/api/alerts', alertRoutes);
+app.use('/api/insights', insightsRoutes);
 
 // Error Middleware
 app.use(notFound);

@@ -5,11 +5,17 @@ dotenv.config();
 
 const { Pool } = pg;
 
+const isProd = process.env.NODE_ENV === 'production';
+const rejectUnauthorized =
+  process.env.DB_SSL_REJECT_UNAUTHORIZED !== undefined
+    ? process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false'
+    : isProd;
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: {
-    rejectUnauthorized: false,
-  },
+  ssl: process.env.DATABASE_URL
+    ? { rejectUnauthorized }
+    : false,
 });
 
 pool.on('error', (err) => {

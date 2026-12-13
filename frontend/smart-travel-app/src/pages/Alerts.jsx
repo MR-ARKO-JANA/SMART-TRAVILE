@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AlertTriangle, Info, CloudRain, Wind, Bell, CheckCircle, X } from 'lucide-react';
+import api from '../services/api';
 
 const alertTypeConfig = {
   warning: { icon: AlertTriangle, bg: 'bg-yellow-50', border: 'border-yellow-200', text: 'text-yellow-700', badge: 'bg-yellow-100 text-yellow-700' },
@@ -19,6 +20,20 @@ const initialAlerts = [
 const Alerts = () => {
   const [alerts, setAlerts] = useState(initialAlerts);
   const [filter, setFilter] = useState('all');
+
+  useEffect(() => {
+    const fetchAlerts = async () => {
+      try {
+        const { data } = await api.get('/alerts');
+        if (Array.isArray(data) && data.length > 0) {
+          setAlerts(data.map((a) => ({ ...a, read: false })));
+        }
+      } catch {
+        // Keep fallback alerts when offline
+      }
+    };
+    fetchAlerts();
+  }, []);
 
   const markAsRead = (id) => setAlerts(alerts.map((a) => a.id === id ? { ...a, read: true } : a));
   const dismiss = (id) => setAlerts(alerts.filter((a) => a.id !== id));
