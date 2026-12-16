@@ -1,3 +1,5 @@
+import { generateJsonWithFallback } from '../utils/aiClient.js';
+
 const routeCache = new Map();
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
@@ -119,9 +121,6 @@ const fetchHotelsFromOverpass = async (destCoords, destination) => {
 };
 
 const fetchTransportOptions = async (origin, destination, distanceKm, durationText, travellers) => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return [];
-
   const prompt = `For a trip in India from "${origin}" to "${destination}" (road distance: ${distanceKm} km, driving time: ${durationText}) for ${travellers} traveller(s), list the realistic available transportation options.
 Return ONLY JSON with key "transports" as an array of objects:
 [
@@ -136,21 +135,11 @@ Return ONLY JSON with key "transports" as an array of objects:
 ]`;
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
-        }),
-      }
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    const parsed = JSON.parse(raw);
+    const { data: parsed } = await generateJsonWithFallback({
+      prompt,
+      maxOutputTokens: 512,
+      temperature: 0.1,
+    });
     return Array.isArray(parsed.transports) ? parsed.transports : [];
   } catch {
     return [];

@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { generateJsonWithFallback } from '../utils/aiClient.js';
 
 // @desc    Get all trips for user
 // @route   GET /api/trips
@@ -125,16 +126,11 @@ export const updateTrip = async (req, res) => {
   }
 };
 
-// @desc    Generate real AI itinerary & budget suggestion using Gemini API
+// @desc    Generate real AI itinerary & budget suggestion using Gemini (with OpenAI fallback)
 // @route   POST /api/trips/ai-plan
 // @access  Private
 export const generateAiPlan = async (req, res) => {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(503).json({ message: 'GEMINI_API_KEY is not configured on the server' });
-    }
-
     const { origin, destination, travel_date, travel_mode, travellers } = req.body;
     if (!destination) {
       return res.status(400).json({ message: 'Destination is required' });
@@ -142,33 +138,19 @@ export const generateAiPlan = async (req, res) => {
 
     const prompt = `Create a concise, practical travel plan in India from ${origin || 'India'} to ${destination} on ${travel_date || 'upcoming dates'} for ${travellers || 1} traveller(s) by ${travel_mode || 'train/flight'}. Include top 3 places to visit, best local food, and a realistic estimated budget in INR (number only). Return JSON with keys: "estimated_budget" (number) and "notes" (string summary under 400 chars).`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
-        }),
-      }
-    );
-
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
-      return res.status(502).json({ message: `Gemini API error (${geminiRes.status}): ${errText.slice(0, 200)}` });
-    }
-
-    const data = await geminiRes.json();
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    const parsed = JSON.parse(rawText);
+    const { data: parsed, provider } = await generateJsonWithFallback({
+      prompt,
+      maxOutputTokens: 300,
+      temperature: 0.2,
+    });
 
     res.json({
       estimated_budget: Number(parsed.estimated_budget) || '',
       notes: parsed.notes || '',
+      provider,
     });
   } catch (error) {
     console.error('Error generating AI plan:', error);
-    res.status(500).json({ message: 'Failed to generate AI travel plan' });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Failed to generate AI travel plan' });
   }
 };

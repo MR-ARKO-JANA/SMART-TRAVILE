@@ -1,3 +1,5 @@
+import { generateJsonWithFallback } from '../utils/aiClient.js';
+
 const FAST_NAV_RULES = [
   { pattern: /^(go\s*to\s*)?(home|হোম|হোমে\s*যাও)$/i, path: '/', reply: 'হোম পেজে যাচ্ছি।' },
   { pattern: /^(go\s*to\s*)?(plan(\s*a)?\s*trip|ট্রিপ\s*প্ল্যান|প্ল্যান\s*পেজে\s*যাও)$/i, path: '/plan', reply: 'ট্রিপ প্ল্যান পেজে যাচ্ছি।' },
@@ -16,11 +18,6 @@ const FAST_NAV_RULES = [
 // @access  Public (rate-limited)
 export const processVoiceCommand = async (req, res) => {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(503).json({ message: 'GEMINI_API_KEY is not configured on the server' });
-    }
-
     const { transcript, audioBase64, mimeType, currentPath, availableButtons } = req.body;
     if (!transcript && !audioBase64) {
       return res.status(400).json({ message: 'Please provide transcript or audioBase64' });
@@ -34,12 +31,13 @@ export const processVoiceCommand = async (req, res) => {
           transcript: clean,
           reply: fastMatch.reply,
           actions: [{ type: 'navigate', path: fastMatch.path }],
+          provider: 'fast-path',
         });
       }
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const systemInstruction = `Voice AI for "Smart Travel Insights" (India). User speaks Bengali, English, or Banglish.
+    const prompt = `Voice AI for "Smart Travel Insights" (India). User speaks Bengali, English, or Banglish.
 Today: ${today}. Path: "${currentPath || '/'}". Buttons: ${JSON.stringify(availableButtons || [])}.
 Return JSON: {"transcript":"...","reply":"short reply in user's language","actions":[...]}
 Allowed actions:
@@ -47,54 +45,25 @@ Allowed actions:
 - {"type":"fill_form","targetPath":"/plan","fields":{"origin":"City","destination":"City","travel_date":"YYYY-MM-DD","travel_mode":"car"|"train"|"flight"|"bike"|"ship","travellers":1,"budget":15000,"notes":"..."}} (only mentioned fields; transliterate Bengali city names to English)
 - {"type":"search","target":"trips"|"destinations","query":"..."}
 - {"type":"click","label":"matching button/tab text"}
-- {"type":"submit"}`;
+- {"type":"submit"}
+${transcript ? `\nUser command: "${transcript}"` : ''}`;
 
-    const parts = [{ text: systemInstruction }];
-    if (transcript) {
-      parts.push({ text: `User command: "${transcript}"` });
-    }
-    if (audioBase64) {
-      parts.push({
-        inlineData: {
-          mimeType: mimeType || 'audio/webm',
-          data: audioBase64,
-        },
-      });
-    }
-
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.1,
-            maxOutputTokens: 256,
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        }),
-      }
-    );
-
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
-      return res.status(502).json({ message: `Gemini API error (${geminiRes.status}): ${errText.slice(0, 200)}` });
-    }
-
-    const data = await geminiRes.json();
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    const parsed = JSON.parse(rawText);
+    const { data: parsed, provider } = await generateJsonWithFallback({
+      prompt,
+      audioBase64,
+      mimeType,
+      maxOutputTokens: 256,
+      temperature: 0.1,
+    });
 
     res.json({
       transcript: parsed.transcript || transcript || '',
       reply: parsed.reply || 'Done.',
       actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      provider,
     });
   } catch (error) {
     console.error('Error in processVoiceCommand:', error);
-    res.status(500).json({ message: 'Failed to process voice command' });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Failed to process voice command' });
   }
 };
