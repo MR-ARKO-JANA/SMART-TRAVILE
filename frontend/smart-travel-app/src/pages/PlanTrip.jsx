@@ -60,8 +60,45 @@ const PlanTrip = () => {
       applyPendingFields(e.detail);
     };
 
+    const runAutoExplore = (payload) => {
+      if (!payload?.origin || !payload?.destination) return;
+      setForm((prev) => ({
+        ...prev,
+        origin: payload.origin,
+        destination: payload.destination,
+      }));
+      setApiError('');
+      setIsExploring(true);
+      const params = new URLSearchParams({
+        origin: payload.origin,
+        destination: payload.destination,
+        travellers: '1',
+      });
+      api.get(`/trips/explore-route?${params.toString()}`)
+        .then(({ data }) => setRouteInfo(data))
+        .catch((err) => setApiError(err.response?.data?.message || 'Could not load route and hotel details.'))
+        .finally(() => setIsExploring(false));
+    };
+
+    const rawExplore = sessionStorage.getItem('ai_auto_explore');
+    if (rawExplore) {
+      sessionStorage.removeItem('ai_auto_explore');
+      try {
+        runAutoExplore(JSON.parse(rawExplore));
+      } catch {}
+    }
+
+    const handleAutoExplore = (e) => {
+      sessionStorage.removeItem('ai_auto_explore');
+      runAutoExplore(e.detail);
+    };
+
     window.addEventListener('ai-fill-form', handleAiFill);
-    return () => window.removeEventListener('ai-fill-form', handleAiFill);
+    window.addEventListener('ai-explore-route', handleAutoExplore);
+    return () => {
+      window.removeEventListener('ai-fill-form', handleAiFill);
+      window.removeEventListener('ai-explore-route', handleAutoExplore);
+    };
   }, []);
 
   const handleChange = (e) => {

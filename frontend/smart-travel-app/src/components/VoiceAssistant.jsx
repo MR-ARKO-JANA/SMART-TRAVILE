@@ -15,17 +15,54 @@ const collectVisibleButtons = () => {
   return labels.slice(0, 30);
 };
 
-const speakReply = (text) => {
+const unlockSpeech = () => {
+  if (!window.speechSynthesis) return;
+  try {
+    window.speechSynthesis.resume();
+    const u = new SpeechSynthesisUtterance('');
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+  } catch {
+    // Ignore in unsupported browsers
+  }
+};
+
+const speakReply = (text, onStart, onEnd) => {
   if (!window.speechSynthesis || !text) return;
   try {
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
+    window.speechSynthesis.resume();
+
+    const voices = window.speechSynthesis.getVoices();
     const hasBengali = /[\u0980-\u09FF]/.test(text);
-    utter.lang = hasBengali ? 'bn-IN' : 'en-IN';
-    utter.rate = 1.05;
+    const targetLang = hasBengali ? 'bn' : 'en';
+
+    const matchedVoice =
+      voices.find((v) => v.lang.toLowerCase().startsWith(targetLang)) ||
+      voices.find((v) => v.lang.toLowerCase().includes('in')) ||
+      voices[0] ||
+      null;
+
+    const utter = new SpeechSynthesisUtterance(text);
+    if (matchedVoice) {
+      utter.voice = matchedVoice;
+      utter.lang = matchedVoice.lang;
+    } else {
+      utter.lang = hasBengali ? 'bn-IN' : 'en-IN';
+    }
+    utter.rate = 1.0;
+    utter.pitch = 1.0;
+    utter.volume = 1.0;
+
+    if (onStart) utter.onstart = onStart;
+    if (onEnd) {
+      utter.onend = onEnd;
+      utter.onerror = onEnd;
+    }
+
     window.speechSynthesis.speak(utter);
   } catch {
-    // Ignore TTS errors in headless/unsupported browsers
+    if (onEnd) onEnd();
   }
 };
 
@@ -33,6 +70,7 @@ const VoiceAssistant = () => {
   const [open, setOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [lang, setLang] = useState('bn-IN');
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [liveText, setLiveText] = useState('');
@@ -49,6 +87,9 @@ const VoiceAssistant = () => {
   const latestTranscriptRef = useRef('');
 
   useEffect(() => {
+    if (window.speechSynthesis) {
+      window.speechSynthesis.getVoices();
+    }
     return () => {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       if (recognitionRef.current) {
@@ -73,6 +114,14 @@ const VoiceAssistant = () => {
           await new Promise((r) => setTimeout(r, 250));
         }
         window.dispatchEvent(new CustomEvent('ai-fill-form', { detail: action.fields }));
+      } else if (action.type === 'explore_route' && action.origin && action.destination) {
+        const routePayload = { origin: action.origin, destination: action.destination };
+        sessionStorage.setItem('ai_auto_explore', JSON.stringify(routePayload));
+        if (location.pathname !== '/plan') {
+          navigate('/plan');
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        window.dispatchEvent(new CustomEvent('ai-explore-route', { detail: routePayload }));
       } else if (action.type === 'search' && action.query) {
         if (action.target === 'destinations') {
           navigate(`/bucketlist?discover=${encodeURIComponent(action.query)}`);
@@ -114,7 +163,13 @@ const VoiceAssistant = () => {
 
       if (data.transcript) setLiveText(data.transcript);
       setReply(data.reply || 'Done.');
-      if (ttsEnabled && data.reply) speakReply(data.reply);
+      if (ttsEnabled && data.reply) {
+        speakReply(
+          data.reply,
+          () => setSpeaking(true),
+          () => setSpeaking(false)
+        );
+      }
       if (Array.isArray(data.actions) && data.actions.length > 0) {
         await executeActions(data.actions);
       }
@@ -153,6 +208,7 @@ const VoiceAssistant = () => {
   };
 
   const toggleListening = () => {
+    unlockSpeech();
     setOpen(true);
     setError('');
 
@@ -243,6 +299,7 @@ const VoiceAssistant = () => {
 
   const handleTextSubmit = (e) => {
     e.preventDefault();
+    unlockSpeech();
     const clean = commandInput.trim();
     if (!clean || processing) return;
     setLiveText(clean);
@@ -321,7 +378,9 @@ const VoiceAssistant = () => {
 
             {reply && (
               <div className="p-2.5 bg-blue-50 border border-blue-100 rounded-xl text-xs text-primary font-medium">
-                <span className="font-bold block mb-0.5">AI:</span>
+                <span className="font-bold block mb-0.5">
+                  AI {speaking ? '🔊 Speaking...' : ''}:
+                </span>
                 {reply}
               </div>
             )}

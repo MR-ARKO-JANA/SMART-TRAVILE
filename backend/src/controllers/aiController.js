@@ -39,10 +39,11 @@ export const processVoiceCommand = async (req, res) => {
     const today = new Date().toISOString().split('T')[0];
     const prompt = `Voice AI for "Smart Travel Insights" (India). User speaks Bengali, English, or Banglish.
 Today: ${today}. Path: "${currentPath || '/'}". Buttons: ${JSON.stringify(availableButtons || [])}.
-Return JSON: {"transcript":"...","reply":"short reply in user's language","actions":[...]}
+Return JSON: {"transcript":"...","reply":"friendly natural spoken reply in user's language (e.g. হ্যাঁ, আমি খুঁজে দিচ্ছি, এখানে আছে...)","actions":[...]}
 Allowed actions:
 - {"type":"navigate","path":"/"|"/plan"|"/trips"|"/bucketlist"|"/alerts"|"/safety"|"/privacy"|"/insights"|"/profile"|"/settings"|"/login"|"/register"}
 - {"type":"fill_form","targetPath":"/plan","fields":{"origin":"City","destination":"City","travel_date":"YYYY-MM-DD","travel_mode":"car"|"train"|"flight"|"bike"|"ship","travellers":1,"budget":15000,"notes":"..."}} (only mentioned fields; transliterate Bengali city names to English)
+- {"type":"explore_route","origin":"City","destination":"City"} (use whenever user asks to find hotels, transport, routes, distance, or costs between two places)
 - {"type":"search","target":"trips"|"destinations","query":"..."}
 - {"type":"click","label":"matching button/tab text"}
 - {"type":"submit"}
