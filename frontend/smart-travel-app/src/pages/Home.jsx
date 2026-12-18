@@ -63,7 +63,7 @@ const Home = () => {
               {destinations.slice(0, 3).map((dest) => (
                 <ExploreTripCard
                   key={dest.id}
-                  image={dest.image_url || 'https://images.unsplash.com/photo-1524492412937-b28074a5d7da?w=400&q=80'}
+                  image={dest.image_url}
                   title={dest.name}
                   price={`₹${Number(dest.estimated_budget || 0).toLocaleString()}`}
                   description={dest.description}

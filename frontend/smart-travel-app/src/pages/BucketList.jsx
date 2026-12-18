@@ -29,7 +29,7 @@ const BucketList = () => {
         (allDests || []).map((d) => ({
           ...d,
           estimated_budget: Number(d.estimated_budget || 0),
-          image_url: d.image_url || 'https://images.unsplash.com/photo-1524492412937-b28074a5d7da?w=400&q=80',
+          image_url: d.image_url || '',
           saved: savedMap.has(d.id),
           bucket_id: savedMap.get(d.id) || null,
         }))

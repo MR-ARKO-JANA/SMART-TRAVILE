@@ -8,12 +8,16 @@ const ExploreTripCard = ({ image, title, price, description, season }) => {
 
   return (
     <div className="bg-white rounded-3xl p-4 shadow-card w-full flex flex-col h-full">
-      <div className="relative w-full h-[160px] rounded-2xl overflow-hidden mb-4 cursor-pointer" onClick={() => navigate(planUrl)}>
-        <img
-          src={image}
-          alt={title}
-          className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-        />
+      <div className="relative w-full h-[160px] rounded-2xl overflow-hidden mb-4 cursor-pointer bg-blue-50 flex items-center justify-center" onClick={() => navigate(planUrl)}>
+        {image ? (
+          <img
+            src={image}
+            alt={title}
+            className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+          />
+        ) : (
+          <span className="text-xs font-bold text-primary/60">{title}</span>
+        )}
       </div>
 
       <div className="flex-1 flex flex-col justify-between">

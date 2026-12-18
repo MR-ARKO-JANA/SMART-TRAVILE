@@ -1,9 +1,25 @@
-import React from 'react';
-import { Calendar, IndianRupee, ArrowRight, PlusCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Calendar, IndianRupee, ArrowRight, PlusCircle, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import api from '../services/api';
 
 const UpcomingTripCard = ({ trip, loading }) => {
   const navigate = useNavigate();
+  const [photoUrl, setPhotoUrl] = useState(null);
+
+  useEffect(() => {
+    if (!trip?.destination) {
+      setPhotoUrl(null);
+      return;
+    }
+    let active = true;
+    api.get(`/destinations/photo?q=${encodeURIComponent(trip.destination)}`)
+      .then(({ data }) => {
+        if (active && data?.image_url) setPhotoUrl(data.image_url);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [trip?.destination]);
 
   if (loading) {
     return (
@@ -39,13 +55,22 @@ const UpcomingTripCard = ({ trip, loading }) => {
       <h2 className="text-lg font-bold text-text-main mb-4">Upcoming trip</h2>
 
       <div className="flex flex-col md:flex-row gap-6 flex-1">
-        <div className="w-full md:w-[220px] shrink-0">
-          <img
-            src="https://images.unsplash.com/photo-1524492412937-b28074a5d7da?auto=format&fit=crop&w=800&q=80"
-            alt={trip.destination}
-            className="w-full h-[210px] object-cover rounded-2xl cursor-pointer hover:opacity-95 transition"
-            onClick={() => navigate(`/trips/${trip.id}`)}
-          />
+        <div
+          className="w-full md:w-[220px] h-[210px] shrink-0 rounded-2xl overflow-hidden bg-blue-50 flex items-center justify-center cursor-pointer"
+          onClick={() => navigate(`/trips/${trip.id}`)}
+        >
+          {photoUrl ? (
+            <img
+              src={photoUrl}
+              alt={trip.destination}
+              className="w-full h-full object-cover hover:opacity-95 transition"
+            />
+          ) : (
+            <div className="flex flex-col items-center text-primary/60 text-xs font-semibold">
+              <MapPin className="w-8 h-8 mb-1" />
+              {trip.destination}
+            </div>
+          )}
         </div>
 
         <div className="flex-1 flex flex-col justify-between py-1">
